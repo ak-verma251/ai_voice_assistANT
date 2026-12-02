@@ -1,0 +1,22 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Python artifacts
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Build outputs
+node_modules/
+dist/
+build/
+
+# Downloaded local TTS ONNX models
+models/

@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 710" width="1120" height="710" role="img" aria-label="HunarLink Real-Time Multilingual AI Voice Model Pipeline">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1714" />
+      <stop offset="100%" stop-color="#11221d" />
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6ee7b7" />
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+    </marker>
+    <style>
+      .title { font: 700 20px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+      .sub { font: 400 12px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #94a3b8; }
+      .boxTitle { font: 700 13px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #ecfdf5; }
+      .boxBody { font: 400 11px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #cbd5e1; }
+      .boxTag { font: 600 10.5px Consolas, "Courier New", monospace; fill: #6ee7b7; }
+      .amberTitle { font: 700 13px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #fef3c7; }
+      .amberTag { font: 600 10.5px Consolas, "Courier New", monospace; fill: #fbbf24; }
+      .edgeLabel { font: 600 10.5px "Segoe UI", system-ui, -apple-system, sans-serif; fill: #94a3b8; }
+      .card { fill: #132922; stroke: #2dd4bf; stroke-width: 1.4; rx: 10; }
+      .cardBrain { fill: #1e2436; stroke: #60a5fa; stroke-width: 1.4; rx: 10; }
+      .cardRouter { fill: #261f12; stroke: #fbbf24; stroke-width: 1.6; rx: 10; }
+      .cardTts { fill: #122620; stroke: #34d399; stroke-width: 1.4; rx: 10; }
+      .cardFallback { fill: #261c1c; stroke: #f87171; stroke-width: 1.4; rx: 10; }
+      .line { fill: none; stroke: #6ee7b7; stroke-width: 1.7; }
+      .lineAmber { fill: none; stroke: #fbbf24; stroke-width: 1.6; }
+      .lineDashed { fill: none; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="710" fill="url(#bgGrad)" rx="12" />
+
+  <!-- Header -->
+  <text x="32" y="38" class="title">HunarLink Multilingual AI Voice Assistant — Model Pipeline</text>
+  <text x="32" y="58" class="sub">Real-time streaming STT (Saaras v4) -&gt; Language Disambiguation -&gt; Gemini Brain &amp; Tools -&gt; Regional / Sarvam TTS -&gt; Web Audio Playback</text>
+
+  <!-- Row 1: Mic -> WS -> VAD -> STT -->
+  <rect x="30" y="82" width="240" height="86" class="card" />
+  <text x="46" y="106" class="boxTitle">1. Browser Mic Capture</text>
+  <text x="46" y="126" class="boxBody">useAudioCapture (16 kHz mono Int16)</text>
+  <text x="46" y="144" class="boxBody">80 ms chunks, Barge-In RMS &gt;= 0.065</text>
+  <text x="46" y="160" class="boxTag">HLVA binary frames (hlva_v1)</text>
+
+  <rect x="305" y="82" width="235" height="86" class="card" />
+  <text x="321" y="106" class="boxTitle">2. FastAPI Voice Gateway</text>
+  <text x="321" y="126" class="boxBody">WS /api/v1/voice/ws + REST Proxy</text>
+  <text x="321" y="144" class="boxBody">JWT Auth &amp; session/response fencing</text>
+  <text x="321" y="160" class="boxTag">audio_stream_manager.py</text>
+
+  <rect x="575" y="82" width="235" height="86" class="card" />
+  <text x="591" y="106" class="boxTitle">3. VAD &amp; Barge-In Control</text>
+  <text x="591" y="126" class="boxBody">VADManager (RMS threshold 1500.0)</text>
+  <text x="591" y="144" class="boxBody">Cancels active LLM/TTS on speech</text>
+  <text x="591" y="160" class="boxTag">assistant.interrupted on cancel</text>
+
+  <rect x="845" y="82" width="245" height="86" class="card" />
+  <text x="861" y="106" class="boxTitle">4. Speech-to-Text (STT)</text>
+  <text x="861" y="126" class="boxBody">Sarvam Streaming WS + REST WAV</text>
+  <text x="861" y="144" class="boxBody">23 Indian languages, codemix mode</text>
+  <text x="861" y="160" class="boxTag">.env: SARVAM_STT_MODEL=saaras:v4</text>
+
+  <path d="M 270 125 L 303 125" class="line" marker-end="url(#arrow)" />
+  <path d="M 540 125 L 573 125" class="line" marker-end="url(#arrow)" />
+  <path d="M 810 125 L 843 125" class="line" marker-end="url(#arrow)" />
+
+  <!-- Row 1 to Row 2 elbow -->
+  <path d="M 967 168 L 967 188 L 155 188 L 155 208" class="line" marker-end="url(#arrow)" />
+  <text x="430" y="183" class="edgeLabel">Transcript + detected_language -&gt; Auto Script Disambiguation</text>
+
+  <!-- Row 2: LanguageManager -> Gemini -> Tools -> Formatter -->
+  <rect x="30" y="210" width="260" height="92" class="cardBrain" />
+  <text x="46" y="234" class="boxTitle">5. Language Disambiguation</text>
+  <text x="46" y="254" class="boxBody">LanguageManager.detect_spoken_language</text>
+  <text x="46" y="271" class="boxBody">hi-IN + Dogri cues -&gt; doi-IN (stt+script)</text>
+  <text x="46" y="288" class="boxBody">ur-IN + Kashmiri cues -&gt; ks-IN</text>
+
+  <rect x="325" y="210" width="265" height="92" class="cardBrain" />
+  <text x="341" y="234" class="boxTitle">6. Gemini Conversation Brain</text>
+  <text x="341" y="254" class="boxBody">Streaming LLM + circuit-breaker failover</text>
+  <text x="341" y="271" class="boxTag">.env: GEMINI_MODEL=gemini-4-hydrogen</text>
+  <text x="341" y="288" class="boxTag">Fallback: GEMINI_FALLBACK_MODELS</text>
+
+  <rect x="625" y="210" width="220" height="92" class="cardBrain" />
+  <text x="641" y="234" class="boxTitle">7. RBAC Tool Execution</text>
+  <text x="641" y="254" class="boxBody">21 HunarLink domain tools</text>
+  <text x="641" y="271" class="boxBody">Catalog, Orders, GI Tags, RFQ</text>
+  <text x="641" y="288" class="boxTag">Up to 3 tool rounds / turn</text>
+
+  <rect x="880" y="210" width="210" height="92" class="cardBrain" />
+  <text x="896" y="234" class="boxTitle">8. Response Formatter</text>
+  <text x="896" y="254" class="boxBody">Strips Markdown for clean speech</text>
+  <text x="896" y="271" class="boxBody">Preserves INR prices, GI IDs,</text>
+  <text x="896" y="288" class="boxBody">order IDs &amp; dates verbatim</text>
+
+  <path d="M 290 256 L 323 256" class="line" marker-end="url(#arrow)" />
+  <path d="M 590 248 L 623 248" class="line" marker-end="url(#arrow)" />
+  <path d="M 623 266 L 590 266" class="line" marker-end="url(#arrow)" />
+  <path d="M 845 256 L 878 256" class="line" marker-end="url(#arrow)" />
+
+  <!-- Row 2 to Row 3 Router -->
+  <path d="M 985 302 L 985 352 L 772 352" class="lineAmber" marker-end="url(#arrowAmber)" />
+
+  <rect x="350" y="328" width="420" height="48" class="cardRouter" />
+  <text x="372" y="349" class="amberTitle">9. Multi-Engine TTS Strategy Router (resolve_tts_plan)</text>
+  <text x="372" y="366" class="amberTag">sarvam_tts | gateway_fallback | native_speech_fallback</text>
+
+  <!-- Router Fan-Out to 5 Engines -->
+  <path d="M 410 376 L 410 394 L 130 394 L 130 414" class="lineAmber" marker-end="url(#arrowAmber)" />
+  <path d="M 480 376 L 480 398 L 345 398 L 345 414" class="lineAmber" marker-end="url(#arrowAmber)" />
+  <path d="M 560 376 L 560 414" class="lineAmber" marker-end="url(#arrowAmber)" />
+  <path d="M 640 376 L 640 398 L 775 398 L 775 414" class="lineAmber" marker-end="url(#arrowAmber)" />
+  <path d="M 710 376 L 710 394 L 990 394 L 990 414" class="lineAmber" marker-end="url(#arrowAmber)" />
+
+  <!-- 5 TTS Engine Cards (y=416, h=142) -->
+  <rect x="30" y="416" width="200" height="142" class="cardTts" />
+  <text x="44" y="439" class="boxTitle">Sarvam Bulbul TTS</text>
+  <text x="44" y="458" class="boxBody">hi-IN, pa-IN, en-IN + 8 langs</text>
+  <text x="44" y="476" class="boxBody">Streaming POST / REST fallback</text>
+  <text x="44" y="494" class="boxBody">MP3 / linear16 @ 22050 Hz</text>
+  <text x="44" y="514" class="boxTag">SARVAM_TTS_MODEL</text>
+  <text x="44" y="530" class="boxTag">=bulbul:v4-flash</text>
+
+  <rect x="245" y="416" width="200" height="142" class="cardTts" />
+  <text x="259" y="439" class="boxTitle">Dogri Local ONNX</text>
+  <text x="259" y="458" class="boxBody">doi-IN via sherpa-onnx VITS</text>
+  <text x="259" y="476" class="boxBody">NFD Nukta + Lexicon + INR Norm</text>
+  <text x="259" y="494" class="boxBody">linear16 @ 16000 Hz / WAV</text>
+  <text x="259" y="514" class="boxTag">DOGRI_TTS_MODEL_NAME</text>
+  <text x="259" y="530" class="boxTag">=mms-dgo</text>
+
+  <rect x="460" y="416" width="200" height="142" class="cardTts" />
+  <text x="474" y="439" class="boxTitle">Kashmiri Matcha-TTS</text>
+  <text x="474" y="458" class="boxBody">ks-IN via Gradio SSE Space</text>
+  <text x="474" y="476" class="boxBody">Perso-Arabic + INR Normalizer</text>
+  <text x="474" y="494" class="boxBody">linear16 @ 22050 Hz / WAV</text>
+  <text x="474" y="514" class="boxTag">KASHMIRI_TTS_MODEL_NAME</text>
+  <text x="474" y="530" class="boxTag">=Matcha-TTS-Kashmiri</text>
+
+  <rect x="675" y="416" width="200" height="142" class="cardTts" />
+  <text x="689" y="439" class="boxTitle">Urdu Edge Neural</text>
+  <text x="689" y="458" class="boxBody">ur-IN via edge-tts async stream</text>
+  <text x="689" y="476" class="boxBody">Native Urdu Perso-Arabic prose</text>
+  <text x="689" y="494" class="boxBody">MP3 @ 24000 Hz</text>
+  <text x="689" y="514" class="boxTag">EDGE_TTS_URDU_VOICE</text>
+  <text x="689" y="530" class="boxTag">=ur-IN-GulNeural</text>
+
+  <rect x="890" y="416" width="200" height="142" class="cardFallback" />
+  <text x="904" y="439" class="boxTitle">Native Web Fallback</text>
+  <text x="904" y="458" class="boxBody">Other 9 scheduled langs OR</text>
+  <text x="904" y="476" class="boxBody">gateway offline degradation</text>
+  <text x="904" y="494" class="boxBody">Strict same-language OS voice</text>
+  <text x="904" y="514" class="boxTag">window.speechSynthesis</text>
+  <text x="904" y="530" class="boxTag">nativeSpeechFallback.js</text>
+
+  <!-- TTS Output to Gateway Streamer & Playback -->
+  <path d="M 130 558 L 130 584 L 290 584 L 290 610" class="line" marker-end="url(#arrow)" />
+  <path d="M 345 558 L 345 584 L 290 584" class="line" />
+  <path d="M 560 558 L 560 584 L 290 584" class="line" />
+  <path d="M 775 558 L 775 584 L 290 584" class="line" />
+  <path d="M 990 558 L 990 610" class="lineDashed" marker-end="url(#arrow)" />
+
+  <rect x="30" y="612" width="510" height="72" class="card" />
+  <text x="46" y="636" class="boxTitle">10. WebSocket Downlink Streamer (AudioStreamManager)</text>
+  <text x="46" y="655" class="boxBody">Emits assistant.text (is_final=True) -&gt; assistant.audio.chunk (codec, sample_rate, b64) -&gt; assistant.audio.complete</text>
+  <text x="46" y="673" class="boxTag">Fenced by session_id + active response_id (no stale audio leaks)</text>
+
+  <rect x="590" y="612" width="500" height="72" class="card" />
+  <text x="606" y="636" class="boxTitle">11. Browser Audio Playback (useAudioPlayback)</text>
+  <text x="606" y="655" class="boxBody">linear16: serialized PCM16 queue | mp3/wav: decodeAudioData + Blob fallback | native: speechSynthesis</text>
+  <text x="606" y="673" class="boxTag">User-gesture AudioContext unlock + instant stopPlayback() on barge-in</text>
+
+  <path d="M 540 648 L 588 648" class="line" marker-end="url(#arrow)" />
+</svg>
