@@ -648,11 +648,17 @@ class VoiceSessionHandler:
                 filename="turn.wav",
             )
         except SarvamError as exc:
+            logger.warning("STT fallback failed in session=%s: %s", self.session_id, exc.message)
+            ui_message = (
+                "Temporary internet or DNS connection issue while processing speech. Please check your network and speak again."
+                if exc.error_code in {"sarvam_network_error", "sarvam_timeout"}
+                else exc.message
+            )
             await self._emit(
                 AssistantErrorEvent(
                     session_id=self.session_id,
                     code=exc.error_code,
-                    message=exc.message,
+                    message=ui_message,
                     recoverable=True,
                 )
             )

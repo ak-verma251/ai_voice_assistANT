@@ -666,3 +666,42 @@ async def test_stt_60s_inactivity_error_closes_silently_without_ui_error_banner(
     assert handler._stt_session is None
     assert not [e for e in emitted if getattr(e, "type", None) == "assistant.error"]
     await handler.aclose(purge_memory=True)
+
+
+@pytest.mark.asyncio
+async def test_stt_network_dns_failure_emits_clean_recoverable_ui_error() -> None:
+    from backend.app.voice.audio.audio_stream_manager import VoiceSessionHandler
+    from backend.app.voice.providers.sarvam.exceptions import SarvamNetworkError
+
+    class FailingDnsSpeech(FakeSpeechProvider):
+        async def transcribe(self, *_args: Any, **_kwargs: Any):
+            raise SarvamNetworkError("Failed to connect to Sarvam API: [Errno 11001] getaddrinfo failed")
+
+    emitted: list[Any] = []
+    runtime = VoiceGatewayRuntime(
+        settings=_test_settings(),
+        speech_provider=FailingDnsSpeech(),
+        llm_provider=FakeLLM(),
+    )
+
+    async def _collect(evt: Any) -> None:
+        emitted.append(evt)
+
+    handler = VoiceSessionHandler(
+        speech_provider=runtime.speech_provider,
+        conversation_manager=runtime.conversation_manager,
+        send_event=_collect,
+        settings=_test_settings(),
+    )
+    handler._chunk_mgr.append_chunk(_sine_pcm16(samples=2560))
+    handler._awaiting_final_transcript = True
+    await handler._finalize_turn(turn_id="turn_dns_1", auto_eot=False)
+
+    err_evts = [e for e in emitted if getattr(e, "type", None) == "assistant.error"]
+    assert len(err_evts) == 1
+    assert err_evts[0].code == "sarvam_network_error"
+    assert err_evts[0].recoverable is True
+    assert "11001" not in err_evts[0].message
+    assert "Sarvam" not in err_evts[0].message
+    assert "internet or DNS" in err_evts[0].message
+    await handler.aclose(purge_memory=True)

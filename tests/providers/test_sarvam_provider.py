@@ -548,3 +548,75 @@ async def test_early_break_from_streaming_generators_does_not_wrap_generator_exi
     first_chunk = await anext(stream_gen)
     assert first_chunk == b"part1"
     await stream_gen.aclose()
+
+
+@pytest.mark.asyncio
+async def test_dns_getaddrinfo_maps_to_retryable_network_error_and_drops_ipv4_pin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import socket
+    from backend.app.voice.providers.sarvam import SarvamNetworkError
+    from backend.app.voice.providers.sarvam.exceptions import map_sarvam_exception
+
+    # 1. Raw socket.gaierror (e.g. Windows [Errno 11001] getaddrinfo failed) maps to retryable SarvamNetworkError
+    mapped = map_sarvam_exception(socket.gaierror(11001, "getaddrinfo failed"))
+    assert isinstance(mapped, SarvamNetworkError)
+    assert mapped.is_retryable is True
+    assert mapped.error_code == "sarvam_network_error"
+
+    # 2. HTTP ConnectError / gaierror retries reset pooled client and drop strict IPv4 pinning for NAT64/dual-stack
+    provider = SarvamSpeechProvider(
+        settings=_make_settings(sarvam_prefer_ipv4=True, sarvam_max_retries=1)
+    )
+    assert provider.client_manager._prefer_ipv4_runtime is True
+
+    calls = 0
+
+    async def flaky_call() -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectError("[Errno 11001] getaddrinfo failed")
+        return "recovered-ok"
+
+    res = await provider.client_manager.execute_with_retry("stt.transcribe", flaky_call)
+    assert res == "recovered-ok"
+    assert calls == 2
+    assert provider.client_manager._prefer_ipv4_runtime is False
+
+    # 3. Streaming WS falls back from AF_INET to AF_UNSPEC immediately when AF_INET hits getaddrinfo failed
+    ws_families_tried: list[int] = []
+
+    class FakeWSProtocol:
+        async def close(self) -> None:
+            return None
+
+    class FakeWSSocketClient:
+        def __init__(self, *, websocket: Any) -> None:
+            self.websocket = websocket
+
+    @asynccontextmanager
+    async def fake_ws_connect(_url: str, *, family: int = 0, **_kwargs: Any):
+        ws_families_tried.append(family)
+        if family == socket.AF_INET:
+            raise socket.gaierror(11001, "getaddrinfo failed")
+        yield FakeWSProtocol()
+
+    monkeypatch.setattr(
+        "backend.app.voice.providers.sarvam.client.websockets_client_connect",
+        fake_ws_connect,
+    )
+    provider2 = SarvamSpeechProvider(settings=_make_settings(sarvam_prefer_ipv4=True))
+    real_sdk = await provider2.client_manager.get_sdk_client()
+    async with provider2.client_manager.open_sdk_websocket(
+        sdk=real_sdk,
+        path="/speech-to-text-realtime/ws",
+        params={"model": "saaras:v4"},
+        socket_cls=FakeWSSocketClient,
+        fallback_connect=real_sdk.speech_to_text_realtime_streaming.connect,
+    ) as ws_client:
+        assert isinstance(ws_client, FakeWSSocketClient)
+
+    assert ws_families_tried == [socket.AF_INET, socket.AF_UNSPEC]
+    assert provider2.client_manager._prefer_ipv4_runtime is False
+    await provider2.aclose()

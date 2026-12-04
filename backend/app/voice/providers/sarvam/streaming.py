@@ -140,7 +140,8 @@ class SarvamStreamingSTTSession(StreamingSTTSession):
                     if mapped is exc:
                         raise
                     raise mapped from exc
-                await asyncio.sleep(min(base_delay * (2**attempt), 10.0))
+                delay = await self._client_manager.prepare_retry_delay(mapped, attempt)
+                await asyncio.sleep(delay)
 
         raise SarvamStreamError("Unable to open Sarvam streaming STT session.")
 

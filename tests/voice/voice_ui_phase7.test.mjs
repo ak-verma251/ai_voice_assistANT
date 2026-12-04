@@ -324,6 +324,17 @@ test("All 7 React Voice UI components render cleanly via Vite SSR without reques
     assert.ok(emptyPanelHtml.includes("Tap Start Conversation to speak."));
     assert.equal(emptyPanelHtml.includes("Gateway fallback"), false);
     assert.equal(emptyPanelHtml.includes("wholesale MOQ quotes"), false);
+
+    // 4. Full-page J.A.R.V.I.S. layout mounts Acoustic Reactor Core directly without requesting mic
+    const jarvisHtml = renderToStaticMarkup(
+      React.createElement(VoiceAssistant, { layout: "jarvis", userRole: "GUEST" })
+    );
+    assert.ok(jarvisHtml.includes("ACOUSTIC REACTOR CORE"));
+    assert.ok(jarvisHtml.includes("COMMUNICATION LOG // TELEMETRY"));
+    assert.ok(jarvisHtml.includes("16.0 kHz PCM16"));
+    assert.ok(jarvisHtml.includes("Tap Start Conversation to speak."));
+    assert.equal(jarvisHtml.includes("Local MMS ONNX"), false);
+    assert.equal(micRequested, false);
   } finally {
     await vite.close();
     if (origNav === undefined) {

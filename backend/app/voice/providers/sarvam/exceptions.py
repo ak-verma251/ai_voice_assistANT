@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 from typing import Optional
 
 import httpx
+try:
+    from websockets.exceptions import WebSocketException  # type: ignore
+except ImportError:  # pragma: no cover
+    WebSocketException = ()  # type: ignore[assignment,misc]
 from sarvamai.core.api_error import ApiError
 from sarvamai.errors import (
     BadGatewayError,
@@ -212,6 +217,12 @@ def map_sarvam_exception(
 
     if isinstance(exc, httpx.RequestError):
         return SarvamNetworkError(f"Network error communicating with Sarvam API: {raw_msg}", cause=exc)
+
+    if isinstance(exc, (socket.gaierror, OSError)):
+        return SarvamNetworkError(f"Failed to connect to Sarvam API: {raw_msg}", cause=exc)
+
+    if WebSocketException and isinstance(exc, WebSocketException):
+        return SarvamNetworkError(f"WebSocket connection error communicating with Sarvam API: {raw_msg}", cause=exc)
 
     if isinstance(exc, (UnauthorizedError, ForbiddenError)):
         status = getattr(exc, "status_code", 401) or 401

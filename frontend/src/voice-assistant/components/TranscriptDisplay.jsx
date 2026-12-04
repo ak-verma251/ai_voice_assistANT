@@ -19,6 +19,13 @@ export default function TranscriptDisplay({
     <div className="hlv-transcript-scroll" aria-label="Voice conversation transcript">
       {isEmpty && (
         <div className="hlv-empty-state">
+          <div className="hlv-empty-reticle" aria-hidden="true">
+            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="24" cy="24" r="20" strokeDasharray="10 5" opacity="0.55" />
+              <circle cx="24" cy="24" r="12" opacity="0.8" />
+              <circle cx="24" cy="24" r="3" fill="currentColor" />
+            </svg>
+          </div>
           <p className="hlv-empty-title">Adaab / Sat Sri Akaal</p>
           <p className="hlv-empty-sub">Tap Start Conversation to speak.</p>
         </div>

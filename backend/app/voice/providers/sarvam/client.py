@@ -27,6 +27,7 @@ from ...config import VoiceSettings, get_voice_settings
 from .exceptions import (
     SarvamConfigurationError,
     SarvamError,
+    SarvamNetworkError,
     SarvamRateLimitError,
     map_sarvam_exception,
 )
@@ -43,6 +44,7 @@ class SarvamClientManager:
         self._settings = settings or get_voice_settings()
         self._sdk_client: Optional[AsyncSarvamAI] = None
         self._httpx_client: Optional[httpx.AsyncClient] = None
+        self._prefer_ipv4_runtime: bool = self._settings.sarvam_prefer_ipv4
         self._lock = asyncio.Lock()
 
     @property
@@ -77,8 +79,8 @@ class SarvamClientManager:
                 limits = httpx.Limits(max_connections=50, max_keepalive_connections=20)
                 transport = (
                     httpx.AsyncHTTPTransport(local_address="0.0.0.0", limits=limits)
-                    if self._settings.sarvam_prefer_ipv4
-                    else None
+                    if self._prefer_ipv4_runtime
+                    else httpx.AsyncHTTPTransport(limits=limits)
                 )
                 self._httpx_client = httpx.AsyncClient(
                     timeout=timeout,
@@ -86,6 +88,24 @@ class SarvamClientManager:
                     transport=transport,
                 )
             return self._httpx_client
+
+    async def reset_network_clients(self, *, disable_ipv4_pin: bool = False) -> None:
+        """Close stale pooled clients and optionally drop IPv4 pinning for dual-stack/NAT64 networks."""
+        async with self._lock:
+            if disable_ipv4_pin:
+                self._prefer_ipv4_runtime = False
+            if self._httpx_client is not None and not self._httpx_client.is_closed:
+                await self._httpx_client.aclose()
+            self._httpx_client = None
+            self._sdk_client = None
+
+    async def prepare_retry_delay(self, mapped: SarvamError, attempt: int) -> float:
+        """Reset stale/IPv4-locked sockets on network errors and return capped retry backoff seconds."""
+        if isinstance(mapped, SarvamNetworkError):
+            await self.reset_network_clients(disable_ipv4_pin=True)
+        if isinstance(mapped, SarvamRateLimitError) and mapped.retry_after_sec is not None:
+            return min(mapped.retry_after_sec, 10.0)
+        return min(self._settings.sarvam_retry_base_delay_sec * (2**attempt), 10.0)
 
     async def get_sdk_client(self) -> AsyncSarvamAI:
         """Return a reusable AsyncSarvamAI client bound to configured timeouts and key."""
@@ -116,8 +136,8 @@ class SarvamClientManager:
         socket_cls: Type[TSocket],
         fallback_connect: Callable[..., AbstractAsyncContextManager[TSocket]],
     ) -> AsyncIterator[TSocket]:
-        """Open a Sarvam WebSocket using IPv4 when configured for real SDK clients."""
-        if not (self._settings.sarvam_prefer_ipv4 and isinstance(sdk, AsyncSarvamAI)):
+        """Open a Sarvam WebSocket with IPv4 preference and automatic dual-stack fallback on DNS/socket errors."""
+        if not isinstance(sdk, AsyncSarvamAI):
             async with fallback_connect(**params) as ws:
                 yield ws
             return
@@ -127,22 +147,40 @@ class SarvamClientManager:
         if encoded_params:
             ws_url = f"{ws_url}?{urllib.parse.urlencode(encoded_params)}"
         headers = sdk._client_wrapper.get_headers()
-        try:
-            async with websockets_client_connect(
-                ws_url,
-                extra_headers=headers,
-                family=socket.AF_INET,
-                open_timeout=self._settings.sarvam_stream_connect_timeout_sec,
-            ) as protocol:
-                yield socket_cls(websocket=protocol)  # type: ignore[call-arg]
-        except InvalidWebSocketStatus as exc:
-            status_code = get_status_code(exc)
-            body = (
-                "Websocket initialized with invalid credentials."
-                if status_code == 401
-                else "Unexpected error when initializing websocket connection."
-            )
-            raise ApiError(status_code=status_code, headers=dict(headers), body=body) from exc
+        families = (socket.AF_INET, socket.AF_UNSPEC) if self._prefer_ipv4_runtime else (socket.AF_UNSPEC,)
+
+        last_os_exc: Optional[BaseException] = None
+        for idx, fam in enumerate(families):
+            try:
+                async with websockets_client_connect(
+                    ws_url,
+                    extra_headers=headers,
+                    family=fam,
+                    open_timeout=self._settings.sarvam_stream_connect_timeout_sec,
+                ) as protocol:
+                    yield socket_cls(websocket=protocol)  # type: ignore[call-arg]
+                return
+            except InvalidWebSocketStatus as exc:
+                status_code = get_status_code(exc)
+                body = (
+                    "Websocket initialized with invalid credentials."
+                    if status_code == 401
+                    else "Unexpected error when initializing websocket connection."
+                )
+                raise ApiError(status_code=status_code, headers=dict(headers), body=body) from exc
+            except (OSError, asyncio.TimeoutError) as exc:
+                last_os_exc = exc
+                if idx == 0 and len(families) > 1:
+                    logger.info(
+                        "Sarvam WS IPv4 connect failed (%s); falling back to dual-stack AF_UNSPEC.",
+                        exc,
+                    )
+                    self._prefer_ipv4_runtime = False
+                    continue
+                raise
+
+        if last_os_exc is not None:  # pragma: no cover
+            raise last_os_exc
 
     async def execute_with_retry(
         self,
@@ -176,12 +214,7 @@ class SarvamClientManager:
                         raise
                     raise mapped from exc
 
-                delay = (
-                    mapped.retry_after_sec
-                    if isinstance(mapped, SarvamRateLimitError) and mapped.retry_after_sec is not None
-                    else base_delay * (2**attempt)
-                )
-                delay = min(delay, 10.0)
+                delay = await self.prepare_retry_delay(mapped, attempt)
                 logger.info(
                     "Retrying Sarvam operation '%s' in %.2fs (attempt %d/%d)",
                     operation_name,

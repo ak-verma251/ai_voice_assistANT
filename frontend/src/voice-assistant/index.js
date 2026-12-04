@@ -9,6 +9,7 @@ export { default as ConversationPanel } from "./components/ConversationPanel.jsx
 export { default as LanguageSelector } from "./components/LanguageSelector.jsx";
 export { default as AudioVisualizer } from "./components/AudioVisualizer.jsx";
 export { default as TranscriptDisplay } from "./components/TranscriptDisplay.jsx";
+export { default as JarvisCore } from "./components/JarvisCore.jsx";
 
 export { useVoiceAssistant } from "./hooks/useVoiceAssistant.js";
 export { useVoiceConnection } from "./hooks/useVoiceConnection.js";

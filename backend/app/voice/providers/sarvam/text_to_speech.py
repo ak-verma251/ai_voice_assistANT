@@ -255,11 +255,7 @@ class SarvamTextToSpeech:
                     if mapped is exc:
                         raise
                     raise mapped from exc
-                delay = (
-                    mapped.retry_after_sec
-                    if isinstance(mapped, SarvamRateLimitError) and mapped.retry_after_sec is not None
-                    else min(base_delay * (2**attempt), 10.0)
-                )
+                delay = await self._client_manager.prepare_retry_delay(mapped, attempt)
                 await asyncio.sleep(delay)
 
     @asynccontextmanager

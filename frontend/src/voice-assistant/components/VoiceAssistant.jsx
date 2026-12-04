@@ -6,7 +6,8 @@ import VoiceButton from "./VoiceButton.jsx";
 
 /**
  * Drop-in HunarLink Real-Time Multilingual Voice Assistant widget.
- * Never requests microphone permissions until the user clicks Start Conversation.
+ * Supports `layout="floating"` (compact launcher + panel) and `layout="jarvis"` (full-page scientific HUD).
+ * Never requests microphone permissions until the user clicks Start Conversation or the Acoustic Core.
  */
 export default function VoiceAssistant({
   wsUrl,
@@ -16,6 +17,8 @@ export default function VoiceAssistant({
   initialLanguage = "auto",
   initialSpeaker = null,
   position = "bottom-left",
+  layout = "floating",
+  headerSlot = null,
   nativeFallbackConfig = {}
 }) {
   const assistant = useVoiceAssistant({
@@ -27,17 +30,23 @@ export default function VoiceAssistant({
     nativeFallbackConfig
   });
 
-  return (
-    <div className="hlv-root">
-      <VoiceButton
-        isOpen={assistant.isOpen}
-        assistantPhase={assistant.assistantPhase}
-        position={position}
-        onClick={assistant.togglePanel}
-      />
+  const isJarvisLayout = layout === "jarvis";
+  const showPanel = isJarvisLayout || assistant.isOpen;
 
-      {assistant.isOpen && (
+  return (
+    <div className={`hlv-root ${isJarvisLayout ? "hlv-root-jarvis" : ""}`}>
+      {!isJarvisLayout && (
+        <VoiceButton
+          isOpen={assistant.isOpen}
+          assistantPhase={assistant.assistantPhase}
+          position={position}
+          onClick={assistant.togglePanel}
+        />
+      )}
+
+      {showPanel && (
         <ConversationPanel
+          variant={isJarvisLayout ? "jarvis" : "floating"}
           position={position}
           assistantPhase={assistant.assistantPhase}
           connectionStatus={assistant.connectionStatus}
@@ -57,6 +66,7 @@ export default function VoiceAssistant({
           streamingReply={assistant.streamingReply}
           errorMessage={assistant.errorMessage}
           userRole={userRole}
+          headerSlot={headerSlot}
           onClose={assistant.closePanel}
           onStartConversation={assistant.startConversation}
           onStopConversation={assistant.stopConversation}
